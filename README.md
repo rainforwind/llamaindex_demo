@@ -25,6 +25,8 @@ The system follows a modular architecture where each LlamaIndex component is wra
 - FastEmbed for local embeddings
 - Sentence Transformers
 - Flask for web interface
+- ReportLab for PDF generation (testing)
+- PyPDF for PDF parsing
 
 ## Installation
 
@@ -64,10 +66,22 @@ The web interface provides three main functions:
 2. **Text Processing**: Enter text directly for processing
 3. **Document Query**: Search through previously processed documents
 
+### PDF Support
+
+This project has full PDF support through the `llama-index-readers-file` and `pypdf` packages. You can:
+- Upload PDF files through the web interface
+- Process PDF files with the data reader service
+- Extract text and metadata from PDF documents
+- Perform semantic search on PDF content
+
 ### Running Tests
 
 ```bash
+# Run unit tests
 uv run pytest llamaindex_demo/tests/ -v
+
+# Test PDF support specifically
+uv run python test_pdf_support.py
 ```
 
 ## Key Features
@@ -76,6 +90,7 @@ uv run pytest llamaindex_demo/tests/ -v
 - **Modular Design**: Each component is a separate service
 - **Pipeline Support**: Services can be chained together
 - **Web Interface**: Browser-based UI for easy testing
+- **PDF Support**: Full support for PDF document processing
 - **Extensible**: Easy to add new services or modify existing ones
 - **Test Coverage**: Comprehensive test suite for all services
 
@@ -85,6 +100,7 @@ uv run pytest llamaindex_demo/tests/ -v
 llamaindex_demo/
 ├── main.py                 # Command-line demo application
 ├── run_webapp.py           # Web application runner
+├── test_pdf_support.py     # PDF support testing script
 ├── llamaindex_demo/        # Main package
 │   ├── services/           # Service implementations
 │   ├── tests/              # Unit tests
