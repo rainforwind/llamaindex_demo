@@ -96,15 +96,48 @@ def create_app():
         """Convert nodes to JSON serializable format"""
         serialized_nodes = []
         for node in nodes:
-            serialized_nodes.append({
-                'id_': node.node_id,
-                'text': node.text,
-                'metadata': node.metadata,
-                'embedding': node.embedding.tolist() if node.embedding is not None else None,
-                'excluded_embed_metadata_keys': node.excluded_embed_metadata_keys,
-                'excluded_llm_metadata_keys': node.excluded_llm_metadata_keys,
-                'relationships': {k.name: v.node_id for k, v in node.relationships.items()} if node.relationships else {},
-            })
+            try:
+                serialized_node = {
+                    'id_': getattr(node, 'node_id', None),
+                    'text': getattr(node, 'text', ''),
+                    'metadata': getattr(node, 'metadata', {}),
+                }
+                
+                # Handle optional attributes safely
+                if hasattr(node, 'embedding') and node.embedding is not None:
+                    try:
+                        serialized_node['embedding'] = node.embedding.tolist() if hasattr(node.embedding, 'tolist') else list(node.embedding)
+                    except Exception:
+                        serialized_node['embedding'] = None
+                        
+                if hasattr(node, 'excluded_embed_metadata_keys'):
+                    try:
+                        serialized_node['excluded_embed_metadata_keys'] = list(node.excluded_embed_metadata_keys)
+                    except Exception:
+                        serialized_node['excluded_embed_metadata_keys'] = []
+                    
+                if hasattr(node, 'excluded_llm_metadata_keys'):
+                    try:
+                        serialized_node['excluded_llm_metadata_keys'] = list(node.excluded_llm_metadata_keys)
+                    except Exception:
+                        serialized_node['excluded_llm_metadata_keys'] = []
+                    
+                if hasattr(node, 'relationships'):
+                    try:
+                        serialized_node['relationships'] = {str(k): str(v.node_id) for k, v in node.relationships.items()} if node.relationships else {}
+                    except Exception:
+                        serialized_node['relationships'] = {}
+                
+                serialized_nodes.append(serialized_node)
+            except Exception as e:
+                # If we can't serialize a node, create a minimal representation
+                serialized_nodes.append({
+                    'id_': str(getattr(node, 'node_id', 'unknown')),
+                    'text': str(getattr(node, 'text', '')[:100] + '...') if len(getattr(node, 'text', '')) > 100 else str(getattr(node, 'text', '')),
+                    'metadata': str(getattr(node, 'metadata', {})),
+                    'error': f'Failed to serialize node: {str(e)}'
+                })
+                
         return serialized_nodes
     
     def _process_file(file_path):
@@ -150,11 +183,14 @@ def create_app():
         retrieval_service = service_manager.get_service("retrieval")
         retrieval_service._create_index(nodes=nodes)
         
+        # Return serialized nodes to avoid JSON serialization issues
+        serialized_nodes = _serialize_nodes(nodes)
+        
         return {
             "status": "success",
             "document_count": len(documents),
             "node_count": len(nodes),
-            "nodes": nodes,  # Include nodes for query functionality
+            "nodes": serialized_nodes,  # Include serialized nodes for query functionality
             "extracted_info": extracted_info
         }
     
@@ -194,11 +230,14 @@ def create_app():
         retrieval_service = service_manager.get_service("retrieval")
         retrieval_service._create_index(nodes=nodes)
         
+        # Return serialized nodes to avoid JSON serialization issues
+        serialized_nodes = _serialize_nodes(nodes)
+        
         return {
             "status": "success",
             "document_count": len(documents),
             "node_count": len(nodes),
-            "nodes": nodes,  # Include nodes for query functionality
+            "nodes": serialized_nodes,  # Include serialized nodes for query functionality
             "extracted_info": extracted_info
         }
     
@@ -245,4 +284,4 @@ def create_app():
 
 if __name__ == '__main__':
     app = create_app()
-    app.run(debug=True, host='0.0.0.0', port=5001)
+    app.run(debug=True, host='0.0.0.0', port=5000)
