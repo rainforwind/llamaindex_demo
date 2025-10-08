@@ -25,6 +25,9 @@ def create_app():
     # Initialize service manager
     service_manager = ServiceManager()
     
+    # Keep track of the latest processed nodes for querying
+    latest_nodes = []
+    
     @app.route('/')
     def index():
         """Render the main page"""
@@ -33,6 +36,8 @@ def create_app():
     @app.route('/api/upload', methods=['POST'])
     def upload_file():
         """Handle file upload"""
+        nonlocal latest_nodes
+        
         if 'file' not in request.files:
             return jsonify({'error': 'No file provided'}), 400
         
@@ -49,6 +54,11 @@ def create_app():
             try:
                 # Process file through services
                 result = _process_file(file_path)
+                
+                # Store nodes for future queries
+                if 'nodes' in result:
+                    latest_nodes = result['nodes']
+                
                 return jsonify(result)
             except Exception as e:
                 return jsonify({'error': str(e)}), 500
@@ -62,6 +72,8 @@ def create_app():
     @app.route('/api/process', methods=['POST'])
     def process_text():
         """Process text input"""
+        nonlocal latest_nodes
+        
         data = request.get_json()
         text = data.get('text', '')
         
@@ -71,6 +83,11 @@ def create_app():
         try:
             # Process text through services
             result = _process_text(text)
+            
+            # Store nodes for future queries
+            if 'nodes' in result:
+                latest_nodes = result['nodes']
+            
             return jsonify(result)
         except Exception as e:
             return jsonify({'error': str(e)}), 500
@@ -114,14 +131,15 @@ def create_app():
         
         extracted_info = extract_response.data
         
-        # 4. Store nodes for retrieval
+        # 4. Store nodes in retrieval service for later queries
         retrieval_service = service_manager.get_service("retrieval")
-        # We'll store the nodes in the retrieval service for later queries
+        retrieval_service._create_index(nodes=nodes)
         
         return {
             "status": "success",
             "document_count": len(documents),
             "node_count": len(nodes),
+            "nodes": nodes,  # Include nodes for query functionality
             "extracted_info": extracted_info
         }
     
@@ -157,21 +175,23 @@ def create_app():
         
         extracted_info = extract_response.data
         
-        # 3. Store nodes for retrieval
+        # 3. Store nodes in retrieval service for later queries
         retrieval_service = service_manager.get_service("retrieval")
-        # Create index with nodes for later queries
         retrieval_service._create_index(nodes=nodes)
         
         return {
             "status": "success",
             "document_count": len(documents),
             "node_count": len(nodes),
+            "nodes": nodes,  # Include nodes for query functionality
             "extracted_info": extracted_info
         }
     
     @app.route('/api/query', methods=['POST'])
     def query_documents():
         """Query the processed documents"""
+        nonlocal latest_nodes
+        
         data = request.get_json()
         query = data.get('query', '')
         
@@ -181,6 +201,11 @@ def create_app():
         try:
             # Use retrieval service to search
             retrieval_service = service_manager.get_service("retrieval")
+            
+            # Check if we have an index, if not, create one from latest nodes
+            if not retrieval_service.has_index() and latest_nodes:
+                retrieval_service._create_index(nodes=latest_nodes)
+            
             retrieval_response = retrieval_service.process({
                 "query": query,
                 "top_k": 5
