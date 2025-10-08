@@ -92,3 +92,7 @@ class RetrievalService(BaseService):
             })
         
         return results
+    
+    def has_index(self) -> bool:
+        """Check if an index has been created"""
+        return self.index is not None
