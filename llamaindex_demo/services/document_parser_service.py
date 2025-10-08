@@ -1,0 +1,60 @@
+"""
+Document parser service for parsing various document formats
+"""
+
+from typing import Dict, Any, List
+from llama_index.core.schema import Document
+from llama_index.core.node_parser import SentenceSplitter
+from .base_service import BaseService, ServiceResponse
+
+
+class DocumentParserService(BaseService):
+    """Service for parsing documents into nodes"""
+    
+    def __init__(self):
+        super().__init__("document_parser")
+    
+    def process(self, input_data: Dict[str, Any]) -> ServiceResponse:
+        """
+        Parse documents into nodes
+        
+        Args:
+            input_data: Dictionary containing documents and parsing configuration
+                - documents: List of Document objects
+                - chunk_size: Size of chunks (default: 1024)
+                - chunk_overlap: Overlap between chunks (default: 20)
+                - separator: Separator for splitting (default: " ")
+                
+        Returns:
+            ServiceResponse with parsed nodes or error
+        """
+        try:
+            documents = input_data.get("documents")
+            if not documents:
+                return self._create_error_response("Documents are required")
+            
+            # Convert to Document objects if needed
+            if isinstance(documents[0], dict):
+                documents = [Document(**doc) for doc in documents]
+            
+            # Get parsing configuration
+            chunk_size = input_data.get("chunk_size", 1024)
+            chunk_overlap = input_data.get("chunk_overlap", 20)
+            separator = input_data.get("separator", " ")
+            
+            # Parse documents into nodes
+            parser = SentenceSplitter(
+                chunk_size=chunk_size,
+                chunk_overlap=chunk_overlap,
+                separator=separator
+            )
+            
+            nodes = parser.get_nodes_from_documents(documents)
+            
+            return self._create_success_response({
+                "nodes": nodes,
+                "count": len(nodes)
+            })
+            
+        except Exception as e:
+            return self._create_error_response(f"Error parsing documents: {str(e)}")
