@@ -8,6 +8,7 @@ from .data_reader_service import DataReaderService
 from .document_parser_service import DocumentParserService
 from .info_extraction_service import InfoExtractionService
 from .retrieval_service import RetrievalService
+from .alibaba_embedding_service import AlibabaEmbeddingService
 
 
 class ServiceManager:
@@ -18,7 +19,8 @@ class ServiceManager:
             "data_reader": DataReaderService(),
             "document_parser": DocumentParserService(),
             "info_extraction": InfoExtractionService(),
-            "retrieval": RetrievalService()
+            "retrieval": RetrievalService(),
+            "alibaba_embedding": AlibabaEmbeddingService()
         }
     
     def get_service(self, service_name: str) -> BaseService:

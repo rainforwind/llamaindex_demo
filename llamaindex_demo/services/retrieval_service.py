@@ -11,6 +11,7 @@ from llama_index.core.schema import BaseNode
 from llama_index.core.retrievers import VectorIndexRetriever
 from llama_index.core.embeddings import BaseEmbedding
 from .base_service import BaseService, ServiceResponse
+from .alibaba_embedding_service import AlibabaEmbedding
 
 
 class SimpleOfflineEmbedding(BaseEmbedding):
@@ -60,6 +61,11 @@ class RetrievalService(BaseService):
         self.index = None
         # Use simple offline embedding to avoid any network requests
         self.embed_model = SimpleOfflineEmbedding()
+        # Store the embedding configuration
+        self.embedding_config = {
+            "service": "offline",
+            "api_key": None
+        }
     
     def process(self, input_data: Dict[str, Any]) -> ServiceResponse:
         """
@@ -72,32 +78,60 @@ class RetrievalService(BaseService):
                 - documents: List of documents to index (if creating new index)
                 - top_k: Number of results to return (default: 5)
                 - index_id: ID of existing index to use (optional)
+                - embedding_service: Type of embedding service to use ("offline" or "alibaba")
+                - alibaba_api_key: API key for Alibaba Cloud embedding service (optional)
                 
         Returns:
             ServiceResponse with retrieved nodes or error
         """
         try:
-            query = input_data.get("query")
-            if not query:
-                return self._create_error_response("Query is required")
+            # Check if we need to use a different embedding service
+            embedding_service = input_data.get("embedding_service")
+            if embedding_service == "alibaba":
+                api_key = input_data.get("alibaba_api_key")
+                # Only update the embedding model if the configuration has changed
+                if (self.embedding_config["service"] != "alibaba" or 
+                    self.embedding_config["api_key"] != api_key):
+                    self.embed_model = AlibabaEmbedding(api_key=api_key)
+                    self.embedding_config = {
+                        "service": "alibaba",
+                        "api_key": api_key
+                    }
+            elif embedding_service == "offline":
+                # Only update the embedding model if the configuration has changed
+                if self.embedding_config["service"] != "offline":
+                    self.embed_model = SimpleOfflineEmbedding()
+                    self.embedding_config = {
+                        "service": "offline",
+                        "api_key": None
+                    }
             
-            # Create index if nodes/documents provided
+            # Check if we're creating an index
             nodes = input_data.get("nodes")
             documents = input_data.get("documents")
             
             if nodes or documents:
                 self._create_index(nodes, documents)
-            elif self.index is None:
-                return self._create_error_response("No index available. Provide nodes or documents to create index.")
+                # If we just created an index, we're done
+                return self._create_success_response({"message": "Index created successfully"})
             
-            # Perform retrieval
-            top_k = input_data.get("top_k", 5)
-            results = self._retrieve(query, top_k)
+            # If we're doing a query
+            query = input_data.get("query")
+            if query:
+                if self.index is None:
+                    return self._create_error_response("No index available. Provide nodes or documents to create index.")
+                
+                # Perform retrieval
+                top_k = input_data.get("top_k", 5)
+                results = self._retrieve(query, top_k)
+                
+                return self._create_success_response({
+                    "results": results,
+                    "count": len(results)
+                })
             
-            return self._create_success_response({
-                "results": results,
-                "count": len(results)
-            })
+            # If we get here, we don't have enough information to do anything
+            return self._create_error_response("Either provide nodes/documents to create an index or a query to search")
             
         except Exception as e:
             return self._create_error_response(f"Error during retrieval: {str(e)}")

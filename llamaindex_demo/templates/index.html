@@ -32,13 +32,13 @@
             color: #555;
             margin-top: 0;
         }
-        input, textarea, button {
+        input, textarea, button, select {
             padding: 10px;
             margin: 5px;
             border-radius: 5px;
             border: 1px solid #ccc;
         }
-        input, textarea {
+        input, textarea, select {
             width: 70%;
         }
         button {
@@ -160,14 +160,86 @@
         .action-buttons button:hover {
             background-color: #0b7dda;
         }
+        .pipeline-options {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            background-color: #f9f9f9;
+        }
+        .option-row {
+            margin: 10px 0;
+        }
+        .option-label {
+            display: inline-block;
+            width: 200px;
+            font-weight: bold;
+        }
+        #webUrlInput {
+            width: 60%;
+        }
+        .api-key-container {
+            position: relative;
+            display: inline-block;
+        }
+        .toggle-visibility {
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            cursor: pointer;
+            color: #666;
+        }
     </style>
 </head>
 <body>
     <div class="container">
         <h1>LlamaIndex Services Demo</h1>
         
-        <!-- File Upload Section -->
+        <!-- Pipeline Configuration -->
         <div class="section">
+            <h2>Pipeline Configuration</h2>
+            <div class="pipeline-options">
+                <div class="option-row">
+                    <label class="option-label">Data Reader:</label>
+                    <input type="checkbox" id="enableReader" checked>
+                    <select id="readerType">
+                        <option value="file">File</option>
+                        <option value="web">Web URL</option>
+                        <option value="directory">Directory</option>
+                    </select>
+                </div>
+                <div class="option-row">
+                    <label class="option-label">Document Parser:</label>
+                    <input type="checkbox" id="enableParser" checked>
+                    <select id="parserType">
+                        <option value="sentence">Sentence Splitter</option>
+                        <option value="html">HTML Parser</option>
+                        <option value="simple">Simple Parser</option>
+                    </select>
+                </div>
+                <div class="option-row">
+                    <label class="option-label">Info Extraction:</label>
+                    <input type="checkbox" id="enableExtractor" checked>
+                </div>
+                <div class="option-row">
+                    <label class="option-label">Embedding Service:</label>
+                    <select id="embeddingService">
+                        <option value="offline">Offline (Local)</option>
+                        <option value="alibaba">Alibaba Cloud</option>
+                    </select>
+                    <div class="api-key-container" style="display:none;" id="alibabaApiKeyContainer">
+                        <input type="password" id="alibabaApiKey" placeholder="Alibaba API Key (optional)">
+                        <button class="toggle-visibility" id="toggleApiKeyVisibility" type="button">👁️</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- File Upload Section -->
+        <div class="section" id="fileSection">
             <h2>Upload Document</h2>
             <div class="file-upload" id="dropArea">
                 <p>Drag & drop your file here or click to browse</p>
@@ -177,6 +249,14 @@
             <div id="fileInfo"></div>
             <button onclick="uploadFile()">Process File</button>
             <div id="fileResult"></div>
+        </div>
+        
+        <!-- Web URL Section -->
+        <div class="section" id="webSection" style="display:none;">
+            <h2>Process Web URL</h2>
+            <input type="text" id="webUrlInput" placeholder="Enter URL to process">
+            <button onclick="processWebUrl()">Process URL</button>
+            <div id="webResult"></div>
         </div>
         
         <!-- Text Input Section -->
@@ -197,11 +277,55 @@
     </div>
 
     <script>
+        // Load saved API key from localStorage on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            const savedApiKey = localStorage.getItem('alibabaApiKey');
+            if (savedApiKey) {
+                document.getElementById('alibabaApiKey').value = savedApiKey;
+            }
+        });
+        
         // Handle file selection
         document.getElementById('fileInput').addEventListener('change', function(e) {
             const file = e.target.files[0];
             if (file) {
                 document.getElementById('fileInfo').innerHTML = `<p>Selected file: ${file.name}</p>`;
+            }
+        });
+        
+        // Handle reader type change
+        document.getElementById('readerType').addEventListener('change', function(e) {
+            const fileSection = document.getElementById('fileSection');
+            const webSection = document.getElementById('webSection');
+            
+            if (e.target.value === 'web') {
+                fileSection.style.display = 'none';
+                webSection.style.display = 'block';
+            } else {
+                fileSection.style.display = 'block';
+                webSection.style.display = 'none';
+            }
+        });
+        
+        // Handle embedding service change
+        document.getElementById('embeddingService').addEventListener('change', function(e) {
+            const apiKeyContainer = document.getElementById('alibabaApiKeyContainer');
+            if (e.target.value === 'alibaba') {
+                apiKeyContainer.style.display = 'inline-block';
+            } else {
+                apiKeyContainer.style.display = 'none';
+            }
+        });
+        
+        // Toggle API key visibility
+        document.getElementById('toggleApiKeyVisibility').addEventListener('click', function() {
+            const apiKeyInput = document.getElementById('alibabaApiKey');
+            if (apiKeyInput.type === 'password') {
+                apiKeyInput.type = 'text';
+                this.textContent = '🔒';
+            } else {
+                apiKeyInput.type = 'password';
+                this.textContent = '👁️';
             }
         });
 
@@ -254,8 +378,24 @@
                 return;
             }
             
+            // Get pipeline configuration
+            const pipelineConfig = {
+                reader: document.getElementById('enableReader').checked,
+                parser: document.getElementById('enableParser').checked,
+                parser_type: document.getElementById('parserType').value,
+                extractor: document.getElementById('enableExtractor').checked,
+                embedding_service: document.getElementById('embeddingService').value,
+                alibaba_api_key: document.getElementById('alibabaApiKey').value
+            };
+            
+            // Save API key to localStorage if provided
+            if (pipelineConfig.alibaba_api_key) {
+                localStorage.setItem('alibabaApiKey', pipelineConfig.alibaba_api_key);
+            }
+            
             const formData = new FormData();
             formData.append('file', file);
+            formData.append('pipeline_config', JSON.stringify(pipelineConfig));
             
             try {
                 const response = await fetch('/api/upload', {
@@ -270,6 +410,46 @@
             }
         }
         
+        // Process web URL function
+        async function processWebUrl() {
+            const url = document.getElementById('webUrlInput').value;
+            
+            if (!url.trim()) {
+                alert('Please enter a URL first');
+                return;
+            }
+            
+            // Get pipeline configuration
+            const pipelineConfig = {
+                reader: document.getElementById('enableReader').checked,
+                parser: document.getElementById('enableParser').checked,
+                parser_type: document.getElementById('parserType').value,
+                extractor: document.getElementById('enableExtractor').checked,
+                embedding_service: document.getElementById('embeddingService').value,
+                alibaba_api_key: document.getElementById('alibabaApiKey').value
+            };
+            
+            // Save API key to localStorage if provided
+            if (pipelineConfig.alibaba_api_key) {
+                localStorage.setItem('alibabaApiKey', pipelineConfig.alibaba_api_key);
+            }
+            
+            try {
+                const response = await fetch('/api/process_web', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({url: url, pipeline_config: pipelineConfig})
+                });
+                
+                const result = await response.json();
+                displayWebResult(result);
+            } catch (error) {
+                displayWebResult({error: error.message});
+            }
+        }
+        
         // Process text function
         async function processText() {
             const text = document.getElementById('textInput').value;
@@ -279,13 +459,28 @@
                 return;
             }
             
+            // Get pipeline configuration
+            const pipelineConfig = {
+                reader: document.getElementById('enableReader').checked,
+                parser: document.getElementById('enableParser').checked,
+                parser_type: document.getElementById('parserType').value,
+                extractor: document.getElementById('enableExtractor').checked,
+                embedding_service: document.getElementById('embeddingService').value,
+                alibaba_api_key: document.getElementById('alibabaApiKey').value
+            };
+            
+            // Save API key to localStorage if provided
+            if (pipelineConfig.alibaba_api_key) {
+                localStorage.setItem('alibabaApiKey', pipelineConfig.alibaba_api_key);
+            }
+            
             try {
                 const response = await fetch('/api/process', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json'
                     },
-                    body: JSON.stringify({text: text})
+                    body: JSON.stringify({text: text, pipeline_config: pipelineConfig})
                 });
                 
                 const result = await response.json();
@@ -304,13 +499,24 @@
                 return;
             }
             
+            // Get embedding configuration
+            const embeddingService = document.getElementById('embeddingService').value;
+            let alibabaApiKey = null;
+            if (embeddingService === 'alibaba') {
+                alibabaApiKey = document.getElementById('alibabaApiKey').value;
+            }
+            
             try {
                 const response = await fetch('/api/query', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json'
                     },
-                    body: JSON.stringify({query: query})
+                    body: JSON.stringify({
+                        query: query,
+                        embedding_service: embeddingService,
+                        alibaba_api_key: alibabaApiKey
+                    })
                 });
                 
                 const result = await response.json();
@@ -332,19 +538,59 @@
                     </div>
                 `;
             } else {
-                resultDiv.innerHTML = `
+                let resultHtml = `
                     <div class="result">
                         <h3>File Processing Result:</h3>
                         <p><strong>Documents processed:</strong> ${result.document_count}</p>
                         <p><strong>Nodes created:</strong> ${result.node_count}</p>
+                `;
+                
+                if (result.extracted_info) {
+                    resultHtml += `
                         <h4>Extracted Information:</h4>
                         <p><strong>Keywords:</strong> ${result.extracted_info.keywords.join(', ')}</p>
                         <p><strong>Emails:</strong> ${result.extracted_info.entities.email.join(', ')}</p>
                         <p><strong>URLs:</strong> ${result.extracted_info.entities.url.join(', ')}</p>
                         <p><strong>Summary:</strong> ${result.extracted_info.summary}</p>
-                        ${renderPipelineData(result.pipeline_data)}
+                    `;
+                }
+                
+                resultHtml += `${renderPipelineData(result.pipeline_data)}</div>`;
+                resultDiv.innerHTML = resultHtml;
+            }
+        }
+        
+        // Display web URL processing result
+        function displayWebResult(result) {
+            const resultDiv = document.getElementById('webResult');
+            
+            if (result.error) {
+                resultDiv.innerHTML = `
+                    <div class="error">
+                        <h3>Error:</h3>
+                        <p>${result.error}</p>
                     </div>
                 `;
+            } else {
+                let resultHtml = `
+                    <div class="result">
+                        <h3>Web URL Processing Result:</h3>
+                        <p><strong>Documents processed:</strong> ${result.document_count}</p>
+                        <p><strong>Nodes created:</strong> ${result.node_count}</p>
+                `;
+                
+                if (result.extracted_info) {
+                    resultHtml += `
+                        <h4>Extracted Information:</h4>
+                        <p><strong>Keywords:</strong> ${result.extracted_info.keywords.join(', ')}</p>
+                        <p><strong>Emails:</strong> ${result.extracted_info.entities.email.join(', ')}</p>
+                        <p><strong>URLs:</strong> ${result.extracted_info.entities.url.join(', ')}</p>
+                        <p><strong>Summary:</strong> ${result.extracted_info.summary}</p>
+                    `;
+                }
+                
+                resultHtml += `${renderPipelineData(result.pipeline_data)}</div>`;
+                resultDiv.innerHTML = resultHtml;
             }
         }
         
@@ -360,19 +606,25 @@
                     </div>
                 `;
             } else {
-                resultDiv.innerHTML = `
+                let resultHtml = `
                     <div class="result">
                         <h3>Text Processing Result:</h3>
                         <p><strong>Documents processed:</strong> ${result.document_count}</p>
                         <p><strong>Nodes created:</strong> ${result.node_count}</p>
+                `;
+                
+                if (result.extracted_info) {
+                    resultHtml += `
                         <h4>Extracted Information:</h4>
                         <p><strong>Keywords:</strong> ${result.extracted_info.keywords.join(', ')}</p>
                         <p><strong>Emails:</strong> ${result.extracted_info.entities.email.join(', ')}</p>
                         <p><strong>URLs:</strong> ${result.extracted_info.entities.url.join(', ')}</p>
                         <p><strong>Summary:</strong> ${result.extracted_info.summary}</p>
-                        ${renderPipelineData(result.pipeline_data)}
-                    </div>
-                `;
+                    `;
+                }
+                
+                resultHtml += `${renderPipelineData(result.pipeline_data)}</div>`;
+                resultDiv.innerHTML = resultHtml;
             }
         }
         
@@ -455,7 +707,9 @@
         // Toggle step visibility
         function toggleStep(stepId) {
             const content = document.getElementById(stepId);
-            content.classList.toggle('hidden');
+            if (content) {
+                content.classList.toggle('hidden');
+            }
         }
         
         // Switch tabs
