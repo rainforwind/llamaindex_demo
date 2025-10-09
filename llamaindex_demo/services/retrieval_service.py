@@ -23,22 +23,16 @@ class RetrievalService(BaseService):
         os.makedirs(cache_dir, exist_ok=True)
         
         # Try to initialize FastEmbed with cache directory
-        # If it fails, fall back to a simpler model or method
         try:
+            # Initialize with cache directory to use cached models
             self.embed_model = FastEmbedEmbedding(
                 model_name="BAAI/bge-small-en-v1.5",
                 cache_dir=cache_dir
             )
         except Exception as e:
-            print(f"Warning: Could not load BAAI/bge-small-en-v1.5 model: {e}")
-            print("Falling back to default model")
-            try:
-                self.embed_model = FastEmbedEmbedding()
-            except Exception as e2:
-                print(f"Warning: Could not load default FastEmbed model: {e2}")
-                # If FastEmbed completely fails, we might need to handle this differently
-                # For now, we'll raise the exception to make the issue visible
-                raise e
+            print(f"Warning: Could not initialize FastEmbed model: {e}")
+            # Re-raise to make the issue visible
+            raise e
     
     def process(self, input_data: Dict[str, Any]) -> ServiceResponse:
         """

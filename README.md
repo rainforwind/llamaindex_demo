@@ -54,8 +54,6 @@ uv run python main.py
 Run the web application with browser-based UI:
 
 ```bash
-# If you're in a region that requires proxy to access HuggingFace:
-export https_proxy=http://127.0.0.1:7897 http_proxy=http://127.0.0.1:7897 all_proxy=socks5://127.0.0.1:7897
 uv run python run_webapp.py
 ```
 
@@ -80,17 +78,7 @@ To avoid re-downloading models on each startup:
 - Models are cached in `~/.cache/llamaindex_demo/models`
 - The first run will download models, subsequent runs will use the cached versions
 - You can manually manage this directory to control model caching
-
-### Network and Proxy Configuration
-
-If you encounter network issues when downloading models:
-- Make sure you have internet connectivity
-- If you're in a region that blocks HuggingFace, use a proxy:
-  ```bash
-  export https_proxy=http://127.0.0.1:7897 http_proxy=http://127.0.0.1:7897 all_proxy=socks5://127.0.0.1:7897
-  uv run python run_webapp.py
-  ```
-- If you have already downloaded models, they are cached in `~/.cache/llamaindex_demo/models`
+- Once models are cached, the application can run without internet connectivity
 
 ### Running Tests
 
@@ -110,7 +98,7 @@ uv run python test_pdf_support.py
 - **Web Interface**: Browser-based UI for easy testing
 - **PDF Support**: Full support for PDF document processing
 - **Model Caching**: Models are cached to avoid re-downloading
-- **Network Resilience**: Handles network issues gracefully with fallbacks
+- **Offline Operation**: Once models are cached, no internet connectivity is required
 - **Extensible**: Easy to add new services or modify existing ones
 - **Test Coverage**: Comprehensive test suite for all services
 
