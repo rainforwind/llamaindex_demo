@@ -4,11 +4,45 @@ Retrieval service for searching documents and nodes
 
 import os
 from typing import Dict, Any, List
+import numpy as np
 from llama_index.core import VectorStoreIndex, Document
 from llama_index.core.schema import BaseNode
 from llama_index.core.retrievers import VectorIndexRetriever
-from llama_index.embeddings.fastembed import FastEmbedEmbedding
+from llama_index.core.embeddings import BaseEmbedding
 from .base_service import BaseService, ServiceResponse
+
+
+class SimpleOfflineEmbedding(BaseEmbedding):
+    """A simple offline embedding class for demonstration purposes"""
+    
+    def _get_text_embedding(self, text: str) -> List[float]:
+        """Get embedding for text - using a simple hash-based approach"""
+        # Simple hash-based embedding for demonstration
+        # In a real application, you might load a pre-trained local model
+        words = text.split() if text else ["default"]
+        # Create a fixed-size embedding (384 dimensions)
+        embedding = [0.0] * 384
+        for i, word in enumerate(words[:384]):
+            # Use a simple hash of the word to generate a value
+            hash_val = hash(word) % 10000
+            embedding[i] = (hash_val / 5000.0) - 1.0  # Normalize to [-1, 1]
+        return embedding
+    
+    def _get_query_embedding(self, query: str) -> List[float]:
+        """Get embedding for query"""
+        return self._get_text_embedding(query)
+    
+    def _get_text_embeddings(self, texts: List[str]) -> List[List[float]]:
+        """Get embeddings for multiple texts"""
+        return [self._get_text_embedding(text) for text in texts]
+    
+    async def _aget_query_embedding(self, query: str) -> List[float]:
+        """Async get embedding for query"""
+        return self._get_query_embedding(query)
+    
+    async def _aget_text_embedding(self, text: str) -> List[float]:
+        """Async get embedding for text"""
+        return self._get_text_embedding(text)
 
 
 class RetrievalService(BaseService):
@@ -17,22 +51,8 @@ class RetrievalService(BaseService):
     def __init__(self):
         super().__init__("retrieval")
         self.index = None
-        # Use local embedding model to avoid API dependencies
-        # Create cache directory for models
-        cache_dir = os.path.join(os.path.expanduser("~"), ".cache", "llamaindex_demo", "models")
-        os.makedirs(cache_dir, exist_ok=True)
-        
-        # Try to initialize FastEmbed with cache directory
-        try:
-            # Initialize with cache directory to use cached models
-            self.embed_model = FastEmbedEmbedding(
-                model_name="BAAI/bge-small-en-v1.5",
-                cache_dir=cache_dir
-            )
-        except Exception as e:
-            print(f"Warning: Could not initialize FastEmbed model: {e}")
-            # Re-raise to make the issue visible
-            raise e
+        # Use simple offline embedding to avoid any network requests
+        self.embed_model = SimpleOfflineEmbedding()
     
     def process(self, input_data: Dict[str, Any]) -> ServiceResponse:
         """
