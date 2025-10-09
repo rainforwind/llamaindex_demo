@@ -142,7 +142,20 @@ def create_app():
     
     def _process_file(file_path):
         """Process a file through all services"""
+        # Initialize pipeline data to track intermediate results
+        pipeline_data = {
+            "steps": []
+        }
+        
         # 1. Data Reading Service
+        step_data = {
+            "step": 1,
+            "name": "Data Reading",
+            "input": {"source_type": "file", "source_path": file_path},
+            "output": None,
+            "error": None
+        }
+        
         data_reader = service_manager.get_service("data_reader")
         read_response = data_reader.process({
             "source_type": "file",
@@ -150,11 +163,26 @@ def create_app():
         })
         
         if read_response.status == "error":
-            raise Exception(f"Error reading file: {read_response.error_message}")
+            step_data["error"] = f"Error reading file: {read_response.error_message}"
+            pipeline_data["steps"].append(step_data)
+            raise Exception(step_data["error"])
         
         documents = read_response.data["documents"]
+        step_data["output"] = {
+            "document_count": len(documents),
+            "documents": [{"doc_id": i, "text": doc.text[:200] + "..." if len(doc.text) > 200 else doc.text, "metadata": doc.metadata} for i, doc in enumerate(documents)]
+        }
+        pipeline_data["steps"].append(step_data)
         
         # 2. Document Parsing Service
+        step_data = {
+            "step": 2,
+            "name": "Document Parsing",
+            "input": {"document_count": len(documents), "chunk_size": 512, "chunk_overlap": 50},
+            "output": None,
+            "error": None
+        }
+        
         parser = service_manager.get_service("document_parser")
         parse_response = parser.process({
             "documents": documents,
@@ -163,11 +191,26 @@ def create_app():
         })
         
         if parse_response.status == "error":
-            raise Exception(f"Error parsing documents: {parse_response.error_message}")
+            step_data["error"] = f"Error parsing documents: {parse_response.error_message}"
+            pipeline_data["steps"].append(step_data)
+            raise Exception(step_data["error"])
         
         nodes = parse_response.data["nodes"]
+        step_data["output"] = {
+            "node_count": len(nodes),
+            "nodes": [{"node_id": getattr(node, 'node_id', ''), "text": node.text[:200] + "..." if len(node.text) > 200 else node.text, "metadata": getattr(node, 'metadata', {})} for node in nodes[:5]]  # Show first 5 nodes
+        }
+        pipeline_data["steps"].append(step_data)
         
         # 3. Information Extraction Service
+        step_data = {
+            "step": 3,
+            "name": "Information Extraction",
+            "input": {"node_count": len(nodes), "extraction_types": ["keywords", "entities", "summary"]},
+            "output": None,
+            "error": None
+        }
+        
         extractor = service_manager.get_service("info_extraction")
         extract_response = extractor.process({
             "nodes": nodes,
@@ -175,9 +218,13 @@ def create_app():
         })
         
         if extract_response.status == "error":
-            raise Exception(f"Error extracting information: {extract_response.error_message}")
+            step_data["error"] = f"Error extracting information: {extract_response.error_message}"
+            pipeline_data["steps"].append(step_data)
+            raise Exception(step_data["error"])
         
         extracted_info = extract_response.data
+        step_data["output"] = extracted_info
+        pipeline_data["steps"].append(step_data)
         
         # 4. Store nodes in retrieval service for later queries
         retrieval_service = service_manager.get_service("retrieval")
@@ -191,17 +238,31 @@ def create_app():
             "document_count": len(documents),
             "node_count": len(nodes),
             "nodes": serialized_nodes,  # Include serialized nodes for query functionality
-            "extracted_info": extracted_info
+            "extracted_info": extracted_info,
+            "pipeline_data": pipeline_data  # Include pipeline data for UI
         }
     
     def _process_text(text):
         """Process text through all services"""
         from llama_index.core.schema import Document
         
+        # Initialize pipeline data to track intermediate results
+        pipeline_data = {
+            "steps": []
+        }
+        
         # Create document from text
         documents = [Document(text=text)]
         
         # 1. Document Parsing Service
+        step_data = {
+            "step": 1,
+            "name": "Document Parsing",
+            "input": {"document_count": len(documents), "chunk_size": 512, "chunk_overlap": 50},
+            "output": None,
+            "error": None
+        }
+        
         parser = service_manager.get_service("document_parser")
         parse_response = parser.process({
             "documents": documents,
@@ -210,11 +271,26 @@ def create_app():
         })
         
         if parse_response.status == "error":
-            raise Exception(f"Error parsing documents: {parse_response.error_message}")
+            step_data["error"] = f"Error parsing documents: {parse_response.error_message}"
+            pipeline_data["steps"].append(step_data)
+            raise Exception(step_data["error"])
         
         nodes = parse_response.data["nodes"]
+        step_data["output"] = {
+            "node_count": len(nodes),
+            "nodes": [{"node_id": node.node_id, "text": node.text[:200] + "..." if len(node.text) > 200 else node.text, "metadata": node.metadata} for node in nodes[:5]]  # Show first 5 nodes
+        }
+        pipeline_data["steps"].append(step_data)
         
         # 2. Information Extraction Service
+        step_data = {
+            "step": 2,
+            "name": "Information Extraction",
+            "input": {"node_count": len(nodes), "extraction_types": ["keywords", "entities", "summary"]},
+            "output": None,
+            "error": None
+        }
+        
         extractor = service_manager.get_service("info_extraction")
         extract_response = extractor.process({
             "nodes": nodes,
@@ -222,9 +298,13 @@ def create_app():
         })
         
         if extract_response.status == "error":
-            raise Exception(f"Error extracting information: {extract_response.error_message}")
+            step_data["error"] = f"Error extracting information: {extract_response.error_message}"
+            pipeline_data["steps"].append(step_data)
+            raise Exception(step_data["error"])
         
         extracted_info = extract_response.data
+        step_data["output"] = extracted_info
+        pipeline_data["steps"].append(step_data)
         
         # 3. Store nodes in retrieval service for later queries
         retrieval_service = service_manager.get_service("retrieval")
@@ -238,7 +318,8 @@ def create_app():
             "document_count": len(documents),
             "node_count": len(nodes),
             "nodes": serialized_nodes,  # Include serialized nodes for query functionality
-            "extracted_info": extracted_info
+            "extracted_info": extracted_info,
+            "pipeline_data": pipeline_data  # Include pipeline data for UI
         }
     
     @app.route('/api/query', methods=['POST'])

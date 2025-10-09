@@ -90,6 +90,76 @@
             font-weight: bold;
             color: #2196F3;
         }
+        .pipeline-steps {
+            margin-top: 20px;
+        }
+        .step {
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            margin-bottom: 10px;
+            overflow: hidden;
+        }
+        .step-header {
+            background-color: #f0f0f0;
+            padding: 10px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .step-content {
+            padding: 10px;
+            background-color: #fafafa;
+        }
+        .json-editor {
+            width: 100%;
+            min-height: 150px;
+            font-family: monospace;
+            white-space: pre;
+            background-color: #f8f8f8;
+            border: 1px solid #ddd;
+            border-radius: 3px;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+        .json-editor.editable {
+            background-color: #fff8dc;
+            border-color: #4CAF50;
+        }
+        .step-actions {
+            margin-top: 10px;
+            padding: 10px 0;
+        }
+        .tabs {
+            display: flex;
+            margin-bottom: 10px;
+        }
+        .tab {
+            padding: 10px 20px;
+            background-color: #eee;
+            cursor: pointer;
+            border: 1px solid #ddd;
+            border-bottom: none;
+            border-radius: 5px 5px 0 0;
+        }
+        .tab.active {
+            background-color: #4CAF50;
+            color: white;
+        }
+        .tab-content {
+            display: none;
+        }
+        .tab-content.active {
+            display: block;
+        }
+        .action-buttons {
+            margin-top: 10px;
+        }
+        .action-buttons button {
+            margin-right: 10px;
+            background-color: #2196F3;
+        }
+        .action-buttons button:hover {
+            background-color: #0b7dda;
+        }
     </style>
 </head>
 <body>
@@ -272,6 +342,7 @@
                         <p><strong>Emails:</strong> ${result.extracted_info.entities.email.join(', ')}</p>
                         <p><strong>URLs:</strong> ${result.extracted_info.entities.url.join(', ')}</p>
                         <p><strong>Summary:</strong> ${result.extracted_info.summary}</p>
+                        ${renderPipelineData(result.pipeline_data)}
                     </div>
                 `;
             }
@@ -299,6 +370,7 @@
                         <p><strong>Emails:</strong> ${result.extracted_info.entities.email.join(', ')}</p>
                         <p><strong>URLs:</strong> ${result.extracted_info.entities.url.join(', ')}</p>
                         <p><strong>Summary:</strong> ${result.extracted_info.summary}</p>
+                        ${renderPipelineData(result.pipeline_data)}
                     </div>
                 `;
             }
@@ -333,6 +405,108 @@
                     </div>
                 `;
             }
+        }
+        
+        // Render pipeline data with steps
+        function renderPipelineData(pipelineData) {
+            if (!pipelineData || !pipelineData.steps) {
+                return '';
+            }
+            
+            let pipelineHtml = '<div class="pipeline-steps"><h4>Processing Pipeline:</h4>';
+            
+            pipelineData.steps.forEach(step => {
+                const stepId = `step-${step.step}`;
+                pipelineHtml += `
+                    <div class="step">
+                        <div class="step-header" onclick="toggleStep('${stepId}')">
+                            Step ${step.step}: ${step.name} ${step.error ? '<span style="color: red;">(Error)</span>' : ''}
+                        </div>
+                        <div class="step-content hidden" id="${stepId}">
+                            ${step.error ? `<div class="error"><p><strong>Error:</strong> ${step.error}</p></div>` : ''}
+                            <div class="tabs">
+                                <div class="tab active" onclick="switchTab('${stepId}-input-tab', '${stepId}-input', '${stepId}')">Input</div>
+                                <div class="tab" onclick="switchTab('${stepId}-output-tab', '${stepId}-output', '${stepId}')">Output</div>
+                            </div>
+                            <div class="tab-content active" id="${stepId}-input">
+                                <textarea class="json-editor" readonly id="${stepId}-input-editor">${JSON.stringify(step.input, null, 2)}</textarea>
+                            </div>
+                            <div class="tab-content" id="${stepId}-output">
+                                <textarea class="json-editor" readonly id="${stepId}-output-editor">${JSON.stringify(step.output, null, 2)}</textarea>
+                            </div>
+                            <div class="step-actions">
+                                <div class="action-buttons">
+                                    <button onclick="editStepData('${stepId}-input-editor')">Edit Input</button>
+                                    <button onclick="editStepData('${stepId}-output-editor')">Edit Output</button>
+                                    <button onclick="saveStepData('${stepId}-input-editor')">Save Input</button>
+                                    <button onclick="saveStepData('${stepId}-output-editor')">Save Output</button>
+                                    <button onclick="reprocessFromStep(${step.step})">Reprocess from this Step</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            pipelineHtml += '</div>';
+            return pipelineHtml;
+        }
+        
+        // Toggle step visibility
+        function toggleStep(stepId) {
+            const content = document.getElementById(stepId);
+            content.classList.toggle('hidden');
+        }
+        
+        // Switch tabs
+        function switchTab(tabId, contentId, stepId) {
+            // Remove active class from all tabs and content in this step
+            const tabs = document.querySelectorAll(`#${stepId} .tab`);
+            const contents = document.querySelectorAll(`#${stepId} .tab-content`);
+            
+            // Check if elements exist before accessing their properties
+            if (!tabs || !contents) return;
+            
+            tabs.forEach(tab => {
+                if (tab) tab.classList.remove('active');
+            });
+            
+            contents.forEach(content => {
+                if (content) content.classList.remove('active');
+            });
+            
+            // Add active class to clicked tab and content
+            const tabElement = document.getElementById(tabId);
+            const contentElement = document.getElementById(contentId);
+            
+            if (tabElement) tabElement.classList.add('active');
+            if (contentElement) contentElement.classList.add('active');
+        }
+        
+        // Edit step data
+        function editStepData(elementId) {
+            const element = document.getElementById(elementId);
+            if (element) {
+                element.removeAttribute('readonly');
+                element.classList.add('editable');
+            }
+        }
+        
+        // Save step data
+        function saveStepData(elementId) {
+            const element = document.getElementById(elementId);
+            if (element) {
+                element.setAttribute('readonly', 'readonly');
+                element.classList.remove('editable');
+                
+                // In a real implementation, you would send the updated data to the server here
+                alert(`Saved changes to ${elementId}`);
+            }
+        }
+        
+        // Reprocess from a specific step
+        function reprocessFromStep(step) {
+            alert(`Reprocessing from step ${step} is not yet implemented.`);
         }
     </script>
 </body>

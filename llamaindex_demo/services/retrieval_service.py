@@ -3,6 +3,7 @@ Retrieval service for searching documents and nodes
 """
 
 import os
+import asyncio
 from typing import Dict, Any, List
 import numpy as np
 from llama_index.core import VectorStoreIndex, Document
@@ -43,6 +44,12 @@ class SimpleOfflineEmbedding(BaseEmbedding):
     async def _aget_text_embedding(self, text: str) -> List[float]:
         """Async get embedding for text"""
         return self._get_text_embedding(text)
+    
+    async def _aget_text_embeddings(self, texts: List[str]) -> List[List[float]]:
+        """Async get embeddings for multiple texts"""
+        return await asyncio.gather(
+            *[self._aget_text_embedding(text) for text in texts]
+        )
 
 
 class RetrievalService(BaseService):
