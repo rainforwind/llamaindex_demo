@@ -34,6 +34,183 @@ def create_app():
         """Render the main page"""
         return render_template('index.html')
     
+    @app.route('/api')
+    def api_docs():
+        """API Documentation"""
+        return jsonify({
+            "message": "LlamaIndex Demo API",
+            "documentation": "/docs/api.md",
+            "endpoints": {
+                "atomic_services": {
+                    "reader": {
+                        "method": "POST",
+                        "path": "/api/reader",
+                        "description": "Read data from various sources"
+                    },
+                    "parser": {
+                        "method": "POST",
+                        "path": "/api/parser",
+                        "description": "Parse documents into nodes"
+                    },
+                    "extractor": {
+                        "method": "POST",
+                        "path": "/api/extractor",
+                        "description": "Extract information from nodes"
+                    },
+                    "store": {
+                        "method": "POST",
+                        "path": "/api/store",
+                        "description": "Store nodes in the retrieval system"
+                    },
+                    "retrieve": {
+                        "method": "POST",
+                        "path": "/api/retrieve",
+                        "description": "Retrieve relevant nodes based on query"
+                    }
+                },
+                "pipeline_services": {
+                    "upload": {
+                        "method": "POST",
+                        "path": "/api/upload",
+                        "description": "Upload and process a file"
+                    },
+                    "process_text": {
+                        "method": "POST",
+                        "path": "/api/process",
+                        "description": "Process text input"
+                    },
+                    "process_web": {
+                        "method": "POST",
+                        "path": "/api/process_web",
+                        "description": "Process web URL content"
+                    },
+                    "query": {
+                        "method": "POST",
+                        "path": "/api/query",
+                        "description": "Query the knowledge base"
+                    }
+                }
+            }
+        })
+    
+    # Atomic service APIs
+    @app.route('/api/reader', methods=['POST'])
+    def api_reader():
+        """
+        Atomic API for Data Reading Service
+        Request Body:
+        {
+            "source_type": "file" | "web" | "directory",
+            "source_path": "/path/to/file",  # Required for file type
+            "url": "https://example.com",    # Required for web type
+            "directory_path": "/path/to/dir" # Required for directory type
+        }
+        """
+        try:
+            data = request.get_json()
+            service = service_manager.get_service("data_reader")
+            response = service.process(data)
+            
+            if response.status == "error":
+                return jsonify({"error": response.error_message}), 400
+            
+            return jsonify(response.data)
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500
+    
+    @app.route('/api/parser', methods=['POST'])
+    def api_parser():
+        """
+        Atomic API for Document Parsing Service
+        Request Body:
+        {
+            "documents": [...],      # Array of serialized documents
+            "chunk_size": 512,       # Optional
+            "chunk_overlap": 50,     # Optional
+            "parser_type": "sentence" # Optional
+        }
+        """
+        try:
+            data = request.get_json()
+            service = service_manager.get_service("document_parser")
+            response = service.process(data)
+            
+            if response.status == "error":
+                return jsonify({"error": response.error_message}), 400
+            
+            return jsonify(response.data)
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500
+    
+    @app.route('/api/extractor', methods=['POST'])
+    def api_extractor():
+        """
+        Atomic API for Information Extraction Service
+        Request Body:
+        {
+            "nodes": [...],  # Array of serialized nodes
+            "extraction_types": ["keywords", "entities", "summary"]  # Optional
+        }
+        """
+        try:
+            data = request.get_json()
+            service = service_manager.get_service("info_extraction")
+            response = service.process(data)
+            
+            if response.status == "error":
+                return jsonify({"error": response.error_message}), 400
+            
+            return jsonify(response.data)
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500
+    
+    @app.route('/api/store', methods=['POST'])
+    def api_store():
+        """
+        Atomic API for Storage Service
+        Request Body:
+        {
+            "nodes": [...],  # Array of serialized nodes
+            "embedding_service": "offline" | "alibaba",  # Optional
+            "alibaba_api_key": "your-api-key"  # Required if embedding_service is "alibaba"
+        }
+        """
+        try:
+            data = request.get_json()
+            # Store nodes in retrieval service for later queries
+            response = app.retrieval_service.process(data)
+            
+            if response.status == "error":
+                return jsonify({"error": response.error_message}), 400
+            
+            return jsonify({"message": "Nodes stored successfully"})
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500
+    
+    @app.route('/api/retrieve', methods=['POST'])
+    def api_retrieve():
+        """
+        Atomic API for Retrieval Service
+        Request Body:
+        {
+            "query": "Your search query",
+            "top_k": 5,  # Optional
+            "embedding_service": "offline" | "alibaba",  # Optional
+            "alibaba_api_key": "your-api-key"  # Required if embedding_service is "alibaba"
+        }
+        """
+        try:
+            data = request.get_json()
+            # Use retrieval service to search
+            response = app.retrieval_service.process(data)
+            
+            if response.status == "error":
+                return jsonify({"error": response.error_message}), 400
+            
+            return jsonify(response.data)
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500
+    
     @app.route('/api/upload', methods=['POST'])
     def upload_file():
         """Handle file upload"""
@@ -252,12 +429,10 @@ def create_app():
             pipeline_data["steps"].append(step_data)
             step_counter += 1
         
-        # If we didn't read documents, create a simple one from the file content
+        # If we didn't read documents, create a simple one from the file
         if documents is None:
-            with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
-                content = f.read()
             from llama_index.core.schema import Document
-            documents = [Document(text=content)]
+            documents = [Document(text=f"Content from {file_path}", metadata={"file_path": file_path})]
         
         nodes = None
         # 2. Document Parsing Service (optional)
@@ -291,14 +466,15 @@ def create_app():
             nodes = parse_response.data["nodes"]
             step_data["output"] = {
                 "node_count": len(nodes),
-                "nodes": [{"node_id": getattr(node, 'node_id', ''), "text": node.text[:200] + "..." if len(node.text) > 200 else node.text, "metadata": getattr(node, 'metadata', {})} for node in nodes[:5]]  # Show first 5 nodes
+                "nodes": [{"node_id": node.node_id, "text": node.text[:100] + "..." if len(node.text) > 100 else node.text} for node in nodes[:5]]  # Show first 5 nodes
             }
             pipeline_data["steps"].append(step_data)
             step_counter += 1
         
-        # If we didn't parse nodes, use documents directly
+        # If we didn't parse nodes, create simple nodes from documents
         if nodes is None:
-            nodes = documents
+            from llama_index.core.schema import TextNode
+            nodes = [TextNode(text=doc.text, metadata=doc.metadata) for doc in documents]
         
         extracted_info = None
         # 3. Information Extraction Service (optional)
@@ -327,7 +503,7 @@ def create_app():
             pipeline_data["steps"].append(step_data)
             step_counter += 1
         
-        # 3. Store nodes in retrieval service for later queries
+        # 4. Store nodes in retrieval service for later queries
         # Pass embedding service configuration
         embedding_config = {
             "embedding_service": pipeline_config.get("embedding_service", "offline"),
@@ -358,8 +534,6 @@ def create_app():
     
     def _process_text(text, pipeline_config, app):
         """Process text through configurable services"""
-        from llama_index.core.schema import Document
-        
         # Initialize pipeline data to track intermediate results
         pipeline_data = {
             "steps": []
@@ -402,14 +576,15 @@ def create_app():
             nodes = parse_response.data["nodes"]
             step_data["output"] = {
                 "node_count": len(nodes),
-                "nodes": [{"node_id": node.node_id, "text": node.text[:200] + "..." if len(node.text) > 200 else node.text, "metadata": node.metadata} for node in nodes[:5]]  # Show first 5 nodes
+                "nodes": [{"node_id": node.node_id, "text": node.text[:100] + "..." if len(node.text) > 100 else node.text} for node in nodes[:5]]  # Show first 5 nodes
             }
             pipeline_data["steps"].append(step_data)
             step_counter += 1
         
-        # If we didn't parse nodes, use documents directly
+        # If we didn't parse nodes, create simple nodes from documents
         if nodes is None:
-            nodes = documents
+            from llama_index.core.schema import TextNode
+            nodes = [TextNode(text=doc.text, metadata=doc.metadata) for doc in documents]
         
         extracted_info = None
         # 2. Information Extraction Service (optional)
@@ -494,7 +669,7 @@ def create_app():
             })
             
             if read_response.status == "error":
-                step_data["error"] = f"Error reading web URL: {read_response.error_message}"
+                step_data["error"] = f"Error reading URL: {read_response.error_message}"
                 pipeline_data["steps"].append(step_data)
                 raise Exception(step_data["error"])
             
@@ -543,14 +718,15 @@ def create_app():
             nodes = parse_response.data["nodes"]
             step_data["output"] = {
                 "node_count": len(nodes),
-                "nodes": [{"node_id": getattr(node, 'node_id', ''), "text": node.text[:200] + "..." if len(node.text) > 200 else node.text, "metadata": getattr(node, 'metadata', {})} for node in nodes[:5]]  # Show first 5 nodes
+                "nodes": [{"node_id": node.node_id, "text": node.text[:100] + "..." if len(node.text) > 100 else node.text} for node in nodes[:5]]  # Show first 5 nodes
             }
             pipeline_data["steps"].append(step_data)
             step_counter += 1
         
-        # If we didn't parse nodes, use documents directly
+        # If we didn't parse nodes, create simple nodes from documents
         if nodes is None:
-            nodes = documents
+            from llama_index.core.schema import TextNode
+            nodes = [TextNode(text=doc.text, metadata=doc.metadata) for doc in documents]
         
         extracted_info = None
         # 3. Information Extraction Service (optional)

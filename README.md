@@ -64,6 +64,29 @@ The web interface provides three main functions:
 2. **Text Processing**: Enter text directly for processing
 3. **Document Query**: Search through previously processed documents
 
+### HTTP API
+
+The application also provides HTTP API endpoints for integration with other systems. See [API Documentation](docs/api.md) for details.
+
+Endpoints:
+- `POST /api/reader` - Read data from sources
+- `POST /api/parser` - Parse documents into nodes
+- `POST /api/extractor` - Extract information from nodes
+- `POST /api/store` - Store nodes in the retrieval system
+- `POST /api/retrieve` - Retrieve nodes based on a query
+- `POST /api/upload` - Upload and process files
+- `POST /api/process` - Process text content
+- `POST /api/process_web` - Process web URLs
+- `POST /api/query` - Query the knowledge base
+
+### API Examples
+
+To see example input/output formats for each API endpoint:
+
+```bash
+uv run python llamaindex_demo/tests/test_api_examples.py
+```
+
 ### PDF Support
 
 This project has full PDF support through the `llama-index-readers-file` and `pypdf` packages. You can:
@@ -86,6 +109,12 @@ To avoid re-downloading models on each startup:
 # Run unit tests
 uv run pytest llamaindex_demo/tests/ -v
 
+# Run specific test file
+uv run pytest llamaindex_demo/tests/test_api_endpoints.py -v
+
+# View API input/output examples
+uv run python llamaindex_demo/tests/test_api_examples.py
+
 # Test PDF support specifically
 uv run python test_pdf_support.py
 ```
@@ -96,6 +125,8 @@ uv run python test_pdf_support.py
 - **Modular Design**: Each component is a separate service
 - **Pipeline Support**: Services can be chained together
 - **Web Interface**: Browser-based UI for easy testing
+- **HTTP API**: RESTful API for system integration
+- **API Examples**: Clear examples of API input/output formats
 - **PDF Support**: Full support for PDF document processing
 - **Model Caching**: Models are cached to avoid re-downloading
 - **Offline Operation**: Once models are cached, no internet connectivity is required
