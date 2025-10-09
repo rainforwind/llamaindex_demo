@@ -2,6 +2,7 @@
 Retrieval service for searching documents and nodes
 """
 
+import os
 from typing import Dict, Any, List
 from llama_index.core import VectorStoreIndex, Document
 from llama_index.core.schema import BaseNode
@@ -17,7 +18,15 @@ class RetrievalService(BaseService):
         super().__init__("retrieval")
         self.index = None
         # Use local embedding model to avoid API dependencies
-        self.embed_model = FastEmbedEmbedding(model_name="BAAI/bge-small-en-v1.5")
+        # Create cache directory for models
+        cache_dir = os.path.join(os.path.expanduser("~"), ".cache", "llamaindex_demo", "models")
+        os.makedirs(cache_dir, exist_ok=True)
+        
+        # Initialize FastEmbed with cache directory
+        self.embed_model = FastEmbedEmbedding(
+            model_name="BAAI/bge-small-en-v1.5",
+            cache_dir=cache_dir
+        )
     
     def process(self, input_data: Dict[str, Any]) -> ServiceResponse:
         """

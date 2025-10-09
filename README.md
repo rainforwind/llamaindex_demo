@@ -74,6 +74,13 @@ This project has full PDF support through the `llama-index-readers-file` and `py
 - Extract text and metadata from PDF documents
 - Perform semantic search on PDF content
 
+### Model Caching
+
+To avoid re-downloading models on each startup:
+- Models are cached in `~/.cache/llamaindex_demo/models`
+- The first run will download models, subsequent runs will use the cached versions
+- You can manually manage this directory to control model caching
+
 ### Running Tests
 
 ```bash
@@ -91,6 +98,7 @@ uv run python test_pdf_support.py
 - **Pipeline Support**: Services can be chained together
 - **Web Interface**: Browser-based UI for easy testing
 - **PDF Support**: Full support for PDF document processing
+- **Model Caching**: Models are cached to avoid re-downloading
 - **Extensible**: Easy to add new services or modify existing ones
 - **Test Coverage**: Comprehensive test suite for all services
 
